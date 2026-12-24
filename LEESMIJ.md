@@ -1,6 +1,6 @@
 # Etentje kosten delen – op Netlify zetten
 
-Deze map bevat de pagina (index.html + foto.jpg) en een kleine Netlify Function
+Deze map bevat de pagina (index.html, couples.js en foto.jpg) en een kleine Netlify Function
 die de uitgaven gedeeld opslaat (Netlify Blobs). Iedereen met de link kan invullen.
 
 Let op: slepen naar Netlify Drop werkt NIET, want dan draait de functie niet.
@@ -30,4 +30,4 @@ Gebruik een van deze twee manieren.
 
 - Iedereen met de link kan uitgaven toevoegen én verwijderen. Deel de link dus alleen in de groep.
 - De pagina ververst elke 15 seconden, zodat je elkaars invoer ziet.
-- De deelnemers en Theo's 80% staan vast in index.html (zoek op "vaste deelnemers").
+- De vier koppels staan in couples.js. Elk koppel betaalt een gelijk deel.
