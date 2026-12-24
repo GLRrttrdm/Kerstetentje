@@ -52,12 +52,12 @@ input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);bac
 <header id="top" class="band"><div class="wrap">
   <div>
     <h1>Etentje: kosten delen</h1>
-    <img id="foto" src="foto.jpg" width="1600" height="1132" alt="Groepsfoto van de 11 gasten met een glas in de hand voor een groot stilleven met fruit">
-    <p>Elk stel vult hieronder in wat het heeft uitgegeven. Het totaal wordt over alle 11 gasten verdeeld; Theo betaalt 80% mee.</p>
+    <img id="foto" src="foto.jpg" width="1448" height="1086" alt="Groepsfoto op een zonnige pier aan zee">
+    <p>Elk stel vult hieronder in wat het heeft uitgegeven. De vier stellen delen de kosten gelijk.</p>
     <div class="figs">
       <div><b id="fTot">€ 0,00</b><span>totaal uitgegeven</span></div>
-      <div><b id="fPer">€ 0,00</b><span>per persoon (100%)</span></div>
-      <div><b id="fLow">–</b><span id="fLowL">bij 80%</span></div>
+      <div><b id="fPer">€ 0,00</b><span>per persoon</span></div>
+      <div><b id="fCount">8</b><span>deelnemers</span></div>
     </div>
   </div>
   <section class="card" aria-labelledby="payH">
@@ -98,7 +98,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 #units{display:grid;gap:2px;margin-top:8px}
 .u{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,.7fr)) minmax(0,1.2fr);gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .u.h{font-size:13px;color:var(--mute);border-bottom:2px solid var(--ink);padding:6px 0}
-.u .n small{display:block;color:var(--mute);font-size:13px}
+.u .n{overflow-wrap:anywhere}
 .bar{position:relative;height:14px;background:var(--panel);border-radius:7px}
 .bar i{position:absolute;top:0;bottom:0;border-radius:7px}
 .bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mute)}
@@ -106,24 +106,21 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 @media(max-width:640px){.u{grid-template-columns:minmax(0,1fr) auto auto}.u .bc,.u .sh,.u.h .bc,.u.h .sh{display:none}}
 </style>
 <section class="band"><div class="wrap">
-  <h2>Saldo per stel of persoon</h2>
+  <h2>Saldo per stel</h2>
   <p class="hint">Groen krijgt geld terug, oranje moet nog betalen.</p>
   <div id="units"></div>
 </div></section>
 
-<script>
+<script type="module">
+import { couples } from './couples.js';
+
 {
 const $=i=>document.getElementById(i);
 const eur=c=>'€ '+(c/100).toLocaleString('nl-NL',{minimumFractionDigits:2,maximumFractionDigits:2});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nid=()=>(self.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)+Date.now().toString(36)).replace(/-/g,'').slice(0,16);
-const people=new Map(),exps=new Map();
+const exps=new Map();
 let lastDel=null;
-
-// vaste deelnemers
-[['joost','Joost','Joost & Anita'],['anita','Anita','Joost & Anita'],['tinne','Tinne','Tinne & Marjanne'],['marjanne','Marjanne','Tinne & Marjanne'],
- ['marijn','Marijn','Marijn & Renske'],['renske','Renske','Marijn & Renske'],['bas','Bas','Bas & Lieneke'],['lieneke','Lieneke','Bas & Lieneke'],
- ['henri','Henri','Henri & Gerben'],['gerben','Gerben','Henri & Gerben'],['theo','Theo','',80]].forEach(([id,name,hh,w],o)=>people.set(id,{name,hh,w:w??100,o}));
 
 // gedeelde opslag via Netlify Function
 const API='/api/expenses';
@@ -146,54 +143,40 @@ let ft;function flash(t){$('status').textContent=t;clearTimeout(ft);ft=setTimeou
 
 function parseAmt(s){s=String(s).trim().replace(/[€\s]/g,'');if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');const n=Math.round(parseFloat(s)*100);return isFinite(n)&&n>0?n:null}
 
-const sortedP=()=>[...people].sort((a,b)=>(a[1].o??0)-(b[1].o??0));
-const unitKey=id=>{const h=(people.get(id)?.hh||'').trim();return h?'h:'+h.toLowerCase():'p:'+id};
-const unitName=id=>{const p=people.get(id);return (p?.hh||'').trim()||p?.name||'Naamloos'};
-
 function compute(){
-  const ps=sortedP();
-  const total=[...exps.values()].reduce((s,e)=>s+(e.amt|0),0);
-  const W=ps.reduce((s,[,p])=>s+(Number(p.w)||0),0)/100;
-  // aandeel in centen, afronding verdeeld zodat de som klopt
-  const raw=ps.map(([id,p])=>({id,v:W?total*(Number(p.w)||0)/100/W:0}));
-  const share={};let rest=total;raw.forEach(r=>{share[r.id]=Math.floor(r.v);rest-=share[r.id]});
-  raw.sort((a,b)=>(b.v-Math.floor(b.v))-(a.v-Math.floor(a.v))).forEach(r=>{if(rest>0){share[r.id]++;rest--}});
-  const paid={};exps.forEach(e=>{paid[e.by]=(paid[e.by]||0)+(e.amt|0)});
-  const units=new Map();
-  ps.forEach(([id,p])=>{const h=(p.hh||'').trim();const k=h?'h:'+h.toLowerCase():'p:'+id;
-    if(!units.has(k))units.set(k,{label:h,mem:[],paid:0,share:0});const u=units.get(k);u.mem.push(p.name||'Naamloos');u.paid+=paid[id]||0;u.share+=share[id]||0});
-  // uitgaven op naam van iemand die niet meer bestaat
-  let orphan=0;exps.forEach(e=>{if(!people.has(e.by))orphan+=e.amt|0});
-  const us=[...units.values()].map(u=>({...u,name:u.label&&u.mem.length>1?u.label:u.mem.join(' & '),sub:u.label&&u.mem.length>1?u.mem.join(' & '):'',bal:u.paid-u.share}));
+  const paidByCouple = new Map();
+  let total = 0;
+  for (const { by, amt } of exps.values()) {
+    paidByCouple.set(by, (paidByCouple.get(by) ?? 0) + amt);
+    total += amt;
+  }
+
+  const baseShare = Math.floor(total / couples.size);
+  const extraCents = total % couples.size;
+  const us = [...couples].map(([id, name], index) => {
+    const paid = paidByCouple.get(id) ?? 0;
+    const share = baseShare + (index < extraCents ? 1 : 0);
+    return { name, paid, share, bal: paid - share };
+  });
   const cr=us.filter(u=>u.bal>0).map(u=>({u,r:u.bal})).sort((a,b)=>b.r-a.r);
   const dr=us.filter(u=>u.bal<0).map(u=>({u,r:-u.bal})).sort((a,b)=>b.r-a.r);
   const tx=[];let i=0,j=0;
   while(i<dr.length&&j<cr.length){const a=Math.min(dr[i].r,cr[j].r);if(a>0)tx.push({from:dr[i].u.name,to:cr[j].u.name,amt:a});dr[i].r-=a;cr[j].r-=a;if(!dr[i].r)i++;if(!cr[j].r)j++}
-  const lows=ps.filter(([,p])=>Number(p.w)!==100);
-  return {ps,total,W,share,us,tx,orphan,lows};
+  return {total,us,tx};
 }
 
 function render(){
   const c=compute();
   $('fTot').textContent=eur(c.total);
-  $('fPer').textContent=c.W?eur(Math.round(c.total/c.W)):'–';
-  if(c.lows.length===1){const [id,p]=c.lows[0];$('fLow').textContent=eur(c.share[id]||0);$('fLowL').textContent=(p.name||'Naamloos')+' ('+(Number(p.w)||0)+'%)'}
-  else if(c.lows.length){$('fLow').textContent=c.lows.length;$('fLowL').textContent='personen met afwijkend %'}
-  else{$('fLow').textContent=c.ps.length;$('fLowL').textContent='deelnemers'}
+  $('fPer').textContent=eur(Math.round(c.total/(couples.size*2)));
   $('pay').innerHTML=c.tx.length?c.tx.map(t=>`<li><span><span class="who">${esc(t.from)}</span> betaalt aan <span class="who">${esc(t.to)}</span></span><span class="amt">${eur(t.amt)}</span><small>${esc(t.to)} stuurt een Tikkie naar ${esc(t.from)}</small></li>`).join('')
     :`<li class="empty">${c.total?'Alles is al gelijk verdeeld.':'Nog geen uitgaven ingevuld.'}</li>`;
-  if(c.orphan)$('pay').insertAdjacentHTML('beforeend',`<li class="empty">Let op: ${eur(c.orphan)} staat op naam van een verwijderde deelnemer.</li>`);
   const mx=Math.max(1,...c.us.map(u=>Math.abs(u.bal)));
   $('units').innerHTML=`<div class="u h"><span>Wie</span><span>Betaald</span><span class="sh">Aandeel</span><span>Saldo</span><span class="bc"></span></div>`+
     c.us.map(u=>{const w=Math.abs(u.bal)/mx*50;const pos=u.bal>=0;
-      return `<div class="u"><span class="n">${esc(u.name)}${u.sub?`<small>${esc(u.sub)}</small>`:''}</span><span>${eur(u.paid)}</span><span class="sh">${eur(u.share)}</span><span class="${u.bal>0?'p':u.bal<0?'m':''}">${u.bal>0?'+':''}${eur(u.bal)}</span><span class="bc"><span class="bar"><i style="${pos?'left:50%':'right:50%'};width:${w}%;background:var(${pos?'--pos':'--acc'})"></i></span></span></div>`}).join('');
-  // betaald-door keuzelijst: per stel (of alleenstaande)
-  const sel=$('by'),cur=sel.value,seen=new Set(),opts=[];
-  c.ps.forEach(([id,p])=>{const k=unitKey(id);if(!seen.has(k)){seen.add(k);opts.push([id,unitName(id)])}});
-  sel.innerHTML='<option value="">Kies…</option>'+opts.map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('');
-  if(opts.some(o=>o[0]===cur))sel.value=cur;
+      return `<div class="u"><span class="n">${esc(u.name)}</span><span>${eur(u.paid)}</span><span class="sh">${eur(u.share)}</span><span class="${u.bal>0?'p':u.bal<0?'m':''}">${u.bal>0?'+':''}${eur(u.bal)}</span><span class="bc"><span class="bar"><i style="${pos?'left:50%':'right:50%'};width:${w}%;background:var(${pos?'--pos':'--acc'})"></i></span></span></div>`}).join('');
   const es=[...exps].sort((a,b)=>(b[1].t||0)-(a[1].t||0));
-  $('elist').innerHTML=es.length?es.map(([id,e])=>`<div class="e"><span>${esc(people.has(e.by)?unitName(e.by):'Onbekend')}</span><span class="w">${esc(e.what||'—')}</span><span class="a">${eur(e.amt|0)}</span><button class="x" type="button" data-del="${esc(id)}" aria-label="Verwijder">×</button></div>`).join('')
+  $('elist').innerHTML=es.length?es.map(([id,e])=>`<div class="e"><span>${esc(couples.get(e.by))}</span><span class="w">${esc(e.what||'—')}</span><span class="a">${eur(e.amt|0)}</span><button class="x" type="button" data-del="${esc(id)}" aria-label="Verwijder">×</button></div>`).join('')
     :'<p class="empty">Nog niets ingevuld. Begin met de eerste uitgave hierboven.</p>';
 }
 
@@ -205,6 +188,9 @@ $('elist').addEventListener('click',e=>{const b=e.target.closest('[data-del]');i
 $('undo').addEventListener('click',()=>{if(lastDel)put(lastDel.col,lastDel.id,lastDel.data);lastDel=null;$('undo').style.display='none'});
 
 
+$('fCount').textContent = couples.size * 2;
+$('by').innerHTML = '<option value="">Kies…</option>' + [...couples].map(([id, name]) =>
+  `<option value="${esc(id)}">${esc(name)}</option>`).join('');
 render();load();setInterval(()=>{if(!document.hidden)load()},15000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 }

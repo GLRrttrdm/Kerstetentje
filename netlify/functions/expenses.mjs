@@ -1,6 +1,6 @@
 import { getStore } from "@netlify/blobs";
+import { couples } from "../../couples.js";
 
-const PEOPLE = new Set(["joost","anita","tinne","marjanne","marijn","renske","bas","lieneke","henri","gerben","theo"]);
 const okId = (id) => typeof id === "string" && /^[a-z0-9]{6,32}$/i.test(id);
 
 export default async (req) => {
@@ -9,14 +9,14 @@ export default async (req) => {
   if (req.method === "GET") {
     const { blobs } = await store.list({ prefix: "exp/" });
     const items = await Promise.all(blobs.map((b) => store.get(b.key, { type: "json" })));
-    return Response.json(items.filter(Boolean), { headers: { "Cache-Control": "no-store" } });
+    return Response.json(items.filter((item) => couples.has(item?.by)), { headers: { "Cache-Control": "no-store" } });
   }
 
   if (req.method === "POST") {
     let b;
     try { b = await req.json(); } catch { return new Response("Ongeldige invoer", { status: 400 }); }
     const amt = Number(b.amt);
-    if (!okId(b.id) || !PEOPLE.has(b.by) || !Number.isInteger(amt) || amt <= 0 || amt > 1000000) {
+    if (!okId(b.id) || !couples.has(b.by) || !Number.isInteger(amt) || amt <= 0 || amt > 1000000) {
       return new Response("Ongeldige invoer", { status: 400 });
     }
     const item = { id: b.id, by: b.by, what: String(b.what || "").slice(0, 80), amt, t: Number(b.t) || Date.now() };
